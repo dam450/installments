@@ -14,7 +14,10 @@ export async function emTransacao<T>(pool: Pool, operar: (client: PoolClient) =>
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const resultado = await operar(client);
-    await client.query('COMMIT');
+    const commit = await client.query('COMMIT');
+    if (commit.command !== 'COMMIT') {
+      throw new Error(`O PostgreSQL não confirmou a transação (resultado: ${commit.command || 'vazio'}).`);
+    }
     return resultado;
   } catch (erro) {
     try {

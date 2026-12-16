@@ -5,7 +5,7 @@ import { setTimeout as aguardar } from 'node:timers/promises';
 import type { Pool, PoolClient } from 'pg';
 import type { TermosContrato } from '../../domain/contratos/calculo.ts';
 import { migrarBanco } from '../db/migracoes.ts';
-import { criarPool } from '../db/pool.ts';
+import { criarPool, emTransacao } from '../db/pool.ts';
 import { criarContrato, criarDevedor, revisarContrato } from './servico.ts';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -191,6 +191,32 @@ test('troca devedor antes do primeiro pagamento, guarda devedor e item prévios 
   ]);
 });
 
+test('desfaz contrato, revisão e revogação do código quando a geração do novo código falha', async () => {
+  const { contrato } = await novoContrato();
+  const novo = await criarDevedor(pool, 'Nina');
+  const antes = await estadoGravado(contrato.id);
+  await pool.query(`
+    CREATE OR REPLACE FUNCTION falhar_novo_codigo() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.contrato_id::text = TG_ARGV[0] THEN
+        RAISE EXCEPTION 'falha injetada na geração do código';
+      END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER bloquear_codigo_novo BEFORE INSERT ON codigos_acesso
+      FOR EACH ROW EXECUTE FUNCTION falhar_novo_codigo('${contrato.id}');
+  `);
+  try {
+    await assert.rejects(
+      revisarContrato(pool, contrato.id, { ...contrato, devedorId: novo.id, item: 'Livro' }, referencia),
+      /falha injetada na geração do código/,
+    );
+  } finally {
+    await pool.query('DROP TRIGGER bloquear_codigo_novo ON codigos_acesso; DROP FUNCTION falhar_novo_codigo();');
+  }
+  assert.deepEqual(await estadoGravado(contrato.id), antes);
+});
+
 test('reenvio sem alteração dos termos normalizados não grava revisão nem rota o código', async () => {
   const { contrato } = await novoContrato();
   await pagamento(contrato.id, 2000);
@@ -222,6 +248,28 @@ test('rejeita revisão inválida ou devedor inexistente sem gravar histórico ne
   await assert.rejects(revisarContrato(pool, contrato.id, { ...contrato, devedorId: randomUUID() }, referencia), { code: '23503' });
   await assert.rejects(revisarContrato(pool, randomUUID(), contrato, referencia), /Contrato não encontrado/);
   assert.deepEqual(await estadoGravado(contrato.id), antes);
+});
+
+test('não retorna sucesso quando o PostgreSQL reverte o COMMIT após erro SQL capturado localmente', async () => {
+  const nome = `Falha local ${randomUUID()}`;
+  let operou = false;
+  await assert.rejects(
+    emTransacao(pool, async client => {
+      await client.query('INSERT INTO devedores (nome) VALUES ($1)', [nome]);
+      await assert.rejects(
+        client.query('INSERT INTO devedores (nome) VALUES ($1)', ['   ']),
+        { code: '23514' },
+      );
+      operou = true;
+      return 'não deveria ser retornado';
+    }),
+    /não confirmou a transação/i,
+  );
+  assert.equal(operou, true);
+  assert.deepEqual(
+    (await pool.query('SELECT count(*)::text AS total FROM devedores WHERE nome = $1', [nome])).rows,
+    [{ total: '0' }],
+  );
 });
 
 test('confere os pagamentos depois de obter o bloqueio exclusivo do contrato', async () => {
