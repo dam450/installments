@@ -78,6 +78,11 @@ main.estreita {
   padding: 0.75rem;
 }
 
+.indicador dt,
+.indicador dd {
+  margin: 0;
+}
+
 .indicador strong {
   display: block;
   font-size: 1.1rem;
@@ -211,6 +216,16 @@ th {
 .etiqueta.paga {
   background: #e8f7ec;
   color: #176b32;
+}
+
+.etiqueta.em-andamento {
+  background: #e8f0fd;
+  color: #1c5fd6;
+}
+
+.etiqueta.em-aberto {
+  background: #eef2f7;
+  color: #334155;
 }
 
 .etiqueta.atrasada {

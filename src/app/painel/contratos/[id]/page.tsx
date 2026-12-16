@@ -186,7 +186,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
                           ) : null}
                         </>
                       ) : (
-                        <span className="etiqueta paga">Ativo</span>
+                        <span className="etiqueta paga">Não estornado</span>
                       )}
                     </td>
                     <td>
