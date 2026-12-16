@@ -124,6 +124,7 @@ test('dois pagamentos simultâneos de R$60,00 sobre saldo de R$100,00 resultam e
   t.after(() => poolB.end());
   const bloqueio = await pool.connect();
   let resultados: Promise<PromiseSettledResult<Awaited<ReturnType<typeof registrarPagamento>>>[]> | undefined;
+  let commitou = false;
   try {
     await bloqueio.query('BEGIN');
     await bloqueio.query('SELECT id FROM contratos WHERE id = $1 FOR UPDATE', [contrato.id]);
@@ -133,7 +134,7 @@ test('dois pagamentos simultâneos de R$60,00 sobre saldo de R$100,00 resultam e
       registrarPagamento(poolB, contrato.id, { valorCentavos: 6000, dataPagamento: '2028-01-15', chaveIdempotencia: randomUUID() }, referencia),
     ]);
     // Espera as duas conexões de pagamento ficarem bloqueadas no contrato antes de liberar.
-    const prazo = Date.now() + 3000;
+    const prazo = Date.now() + 10000;
     let bloqueadas = 0;
     while (Date.now() < prazo && bloqueadas < 2) {
       const { rows: [{ total }] } = await pool.query<{ total: number }>(`
@@ -146,9 +147,10 @@ test('dois pagamentos simultâneos de R$60,00 sobre saldo de R$100,00 resultam e
     }
     assert.equal(bloqueadas, 2, 'os dois pagamentos devem aguardar o bloqueio do contrato');
     await bloqueio.query('COMMIT');
+    commitou = true;
   } finally {
     try {
-      await bloqueio.query('ROLLBACK');
+      if (!commitou) await bloqueio.query('ROLLBACK');
     } finally {
       bloqueio.release();
       await resultados;
@@ -200,11 +202,43 @@ test('reenvios simultâneos da mesma chave retornam o mesmo lançamento sem dupl
   const contrato = await novoContrato();
   const poolB = criarPool(banco.url);
   t.after(() => poolB.end());
-  const dados = { valorCentavos: 3000, dataPagamento: '2028-01-05', chaveIdempotencia: randomUUID() };
-  const [a, b] = await Promise.all([
-    registrarPagamento(pool, contrato.id, dados, referencia),
-    registrarPagamento(poolB, contrato.id, dados, referencia),
-  ]);
+  const bloqueio = await pool.connect();
+  let resultados: Promise<PromiseSettledResult<Awaited<ReturnType<typeof registrarPagamento>>>[]> | undefined;
+  let commitou = false;
+  try {
+    await bloqueio.query('BEGIN');
+    await bloqueio.query('SELECT id FROM contratos WHERE id = $1 FOR UPDATE', [contrato.id]);
+    const { rows: [{ pid }] } = await bloqueio.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+    const dados = { valorCentavos: 3000, dataPagamento: '2028-01-05', chaveIdempotencia: randomUUID() };
+    resultados = Promise.allSettled([
+      registrarPagamento(pool, contrato.id, dados, referencia),
+      registrarPagamento(poolB, contrato.id, dados, referencia),
+    ]);
+    const prazo = Date.now() + 10000;
+    let bloqueadas = 0;
+    while (Date.now() < prazo && bloqueadas < 2) {
+      const { rows: [{ total }] } = await pool.query<{ total: number }>(`
+        SELECT count(*)::int AS total FROM pg_stat_activity
+         WHERE application_name = $1 AND pid <> $2
+           AND state = 'active' AND wait_event_type = 'Lock'
+      `, [banco.schema, pid]);
+      bloqueadas = total;
+      if (bloqueadas < 2) await aguardar(20);
+    }
+    assert.equal(bloqueadas, 2, 'os dois reenvios devem aguardar o bloqueio do contrato');
+    await bloqueio.query('COMMIT');
+    commitou = true;
+  } finally {
+    try {
+      if (!commitou) await bloqueio.query('ROLLBACK');
+    } finally {
+      bloqueio.release();
+      await resultados;
+    }
+  }
+  const resolvidos = await resultados!;
+  assert.equal(resolvidos.every(r => r.status === 'fulfilled'), true);
+  const [a, b] = resolvidos.map(r => (r as PromiseFulfilledResult<Awaited<ReturnType<typeof registrarPagamento>>>).value);
   assert.equal(a.id, b.id);
   assert.equal(a.projecao.totalPagoCentavos, 3000);
   assert.equal(b.projecao.totalPagoCentavos, 3000);
@@ -268,6 +302,7 @@ test('estornos simultâneos do mesmo pagamento resultam em um aceito e um rejeit
   t.after(() => poolB.end());
   const bloqueio = await pool.connect();
   let resultados: Promise<PromiseSettledResult<Awaited<ReturnType<typeof estornarPagamento>>>[]> | undefined;
+  let commitou = false;
   try {
     await bloqueio.query('BEGIN');
     await bloqueio.query('SELECT id FROM contratos WHERE id = $1 FOR UPDATE', [contrato.id]);
@@ -276,7 +311,7 @@ test('estornos simultâneos do mesmo pagamento resultam em um aceito e um rejeit
       estornarPagamento(pool, contrato.id, pagamento.id, referencia),
       estornarPagamento(poolB, contrato.id, pagamento.id, referencia),
     ]);
-    const prazo = Date.now() + 3000;
+    const prazo = Date.now() + 10000;
     let bloqueadas = 0;
     while (Date.now() < prazo && bloqueadas < 2) {
       const { rows: [{ total }] } = await pool.query<{ total: number }>(`
@@ -289,9 +324,10 @@ test('estornos simultâneos do mesmo pagamento resultam em um aceito e um rejeit
     }
     assert.equal(bloqueadas, 2, 'os dois estornos devem aguardar o bloqueio do contrato');
     await bloqueio.query('COMMIT');
+    commitou = true;
   } finally {
     try {
-      await bloqueio.query('ROLLBACK');
+      if (!commitou) await bloqueio.query('ROLLBACK');
     } finally {
       bloqueio.release();
       await resultados;
