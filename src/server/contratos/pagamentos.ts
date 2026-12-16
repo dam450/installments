@@ -1,7 +1,8 @@
 import type { Pool, PoolClient } from 'pg';
-import { projetarContrato } from '../../domain/contratos/calculo.ts';
+import { lerDataCivil, projetarContrato } from '../../domain/contratos/calculo.ts';
 import type { ContratoProjetado, TermosContrato } from '../../domain/contratos/calculo.ts';
 import { emTransacao } from '../db/pool.ts';
+import { ErroConflito, ErroNaoEncontrado } from '../erros.ts';
 
 export type DadosPagamento = {
   valorCentavos: number;
@@ -26,33 +27,16 @@ function normalizarId(valor: string, campo: string): string {
   return valor.toLowerCase();
 }
 
-function diasNoMes(ano: number, mes: number): number {
-  if (mes === 2) {
-    return ano % 4 === 0 && (ano % 100 !== 0 || ano % 400 === 0) ? 29 : 28;
-  }
-  return mes === 4 || mes === 6 || mes === 9 || mes === 11 ? 30 : 31;
-}
-
-function validarDataCivil(data: string, campo: string): string {
-  if (typeof data !== 'string' || data.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
-    throw new RangeError(`${campo} deve estar no formato YYYY-MM-DD`);
-  }
-  const ano = Number(data.slice(0, 4));
-  const mes = Number(data.slice(5, 7));
-  const dia = Number(data.slice(8, 10));
-  if (ano === 0 || mes < 1 || mes > 12 || dia < 1 || dia > diasNoMes(ano, mes)) {
-    throw new RangeError(`${campo} inválida`);
-  }
-  return data;
-}
-
 function normalizarPagamento(dados: DadosPagamento, dataReferencia: string) {
   const { valorCentavos, dataPagamento, chaveIdempotencia } = dados;
   if (!Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
     throw new RangeError('Valor do pagamento deve ser um inteiro positivo em centavos');
   }
-  const data = validarDataCivil(dataPagamento, 'Data do pagamento');
-  const referencia = validarDataCivil(dataReferencia, 'Data de referência');
+  lerDataCivil(dataPagamento, 'Data do pagamento');
+  lerDataCivil(dataReferencia, 'Data de referência');
+  // Após a validação, ambas são strings YYYY-MM-DD, então a comparação lexicográfica equivale à cronológica.
+  const data = dataPagamento;
+  const referencia = dataReferencia;
   if (data > referencia) {
     throw new RangeError('Data do pagamento não pode ser futura');
   }
@@ -114,7 +98,7 @@ async function bloquearContrato(client: PoolClient, id: string): Promise<Contrat
            to_char(primeiro_vencimento::timestamp, 'YYYY-MM-DD') AS primeiro_vencimento
       FROM contratos WHERE id = $1 FOR UPDATE
   `, [id]);
-  if (!contrato) throw new Error('Contrato não encontrado');
+  if (!contrato) throw new ErroNaoEncontrado('Contrato não encontrado');
   return contrato;
 }
 
@@ -153,7 +137,7 @@ export async function registrarPagamento(
     if (existente) {
       if (inteiroSeguro(existente.valor_centavos) !== entrada.valorCentavos
         || existente.data_pagamento !== entrada.dataPagamento) {
-        throw new Error('Chave de idempotência já utilizada com dados diferentes');
+        throw new ErroConflito('Chave de idempotência já utilizada com dados diferentes');
       }
       const totalPago = await totalPagoDoContrato(client, id);
       return pagamentoDe(id, existente, projetarContrato(termos, totalPago, dataReferencia));
@@ -161,7 +145,7 @@ export async function registrarPagamento(
 
     const totalPago = await totalPagoDoContrato(client, id);
     if (entrada.valorCentavos > termos.totalCentavos - totalPago) {
-      throw new Error('Valor do pagamento excede o saldo do contrato');
+      throw new ErroConflito('Valor do pagamento excede o saldo do contrato');
     }
 
     const { rows: [inserido] } = await client.query<PagamentoGravado>(`
@@ -183,7 +167,8 @@ export async function estornarPagamento(
 ): Promise<PagamentoRegistrado> {
   const contratoNormalizado = normalizarId(contratoId, 'Contrato');
   const pagamentoNormalizado = normalizarId(pagamentoId, 'Pagamento');
-  const referencia = validarDataCivil(dataReferencia, 'Data de referência');
+  const referencia = dataReferencia;
+  lerDataCivil(referencia, 'Data de referência');
   return emTransacao(pool, async client => {
     const contrato = await bloquearContrato(client, contratoNormalizado);
     const { rows: [pagamento] } = await client.query<PagamentoGravado>(`
@@ -191,8 +176,8 @@ export async function estornarPagamento(
         FROM pagamentos p LEFT JOIN estornos e ON e.pagamento_id = p.id
        WHERE p.id = $1 AND p.contrato_id = $2
     `, [pagamentoNormalizado, contratoNormalizado]);
-    if (!pagamento) throw new Error('Pagamento não encontrado');
-    if (pagamento.estornado) throw new Error('Pagamento já estornado');
+    if (!pagamento) throw new ErroNaoEncontrado('Pagamento não encontrado');
+    if (pagamento.estornado) throw new ErroConflito('Pagamento já estornado');
 
     await client.query('INSERT INTO estornos (pagamento_id) VALUES ($1)', [pagamentoNormalizado]);
     const totalPago = await totalPagoDoContrato(client, contratoNormalizado);

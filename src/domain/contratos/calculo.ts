@@ -21,22 +21,22 @@ export type ContratoProjetado = {
   parcelas: ParcelaProjetada[];
 };
 
-function diasNoMes(ano: number, mes: number): number {
+export function diasNoMes(ano: number, mes: number): number {
   if (mes === 2) {
     return ano % 4 === 0 && (ano % 100 !== 0 || ano % 400 === 0) ? 29 : 28;
   }
   return mes === 4 || mes === 6 || mes === 9 || mes === 11 ? 30 : 31;
 }
 
-function lerDataCivil(data: string) {
+export function lerDataCivil(data: string, campo = 'Data civil') {
   if (typeof data !== 'string' || data.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
-    throw new RangeError('Data civil deve estar no formato YYYY-MM-DD');
+    throw new RangeError(`${campo} deve estar no formato YYYY-MM-DD`);
   }
   const ano = Number(data.slice(0, 4));
   const mes = Number(data.slice(5, 7));
   const dia = Number(data.slice(8, 10));
   if (ano === 0 || mes < 1 || mes > 12 || dia < 1 || dia > diasNoMes(ano, mes)) {
-    throw new RangeError('Data civil inválida');
+    throw new RangeError(`${campo} inválida`);
   }
   return { ano, mes, dia };
 }

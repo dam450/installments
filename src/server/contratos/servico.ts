@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { projetarContrato } from '../../domain/contratos/calculo.ts';
 import type { ContratoProjetado, TermosContrato } from '../../domain/contratos/calculo.ts';
 import { emTransacao } from '../db/pool.ts';
+import { ErroConflito, ErroNaoEncontrado } from '../erros.ts';
 
 export type DadosContrato = { devedorId: string; item: string; termos: TermosContrato };
 
@@ -40,7 +41,7 @@ function valores(dados: DadosContrato) {
   return [dados.devedorId, dados.item, String(totalCentavos), String(quantidadeParcelas), primeiroVencimento];
 }
 
-async function gerarCodigo(client: PoolClient, contratoId: string): Promise<string> {
+export async function gerarCodigo(client: PoolClient, contratoId: string): Promise<string> {
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const codigo = randomBytes(32).toString('base64url');
     const { rowCount } = await client.query(`
@@ -99,7 +100,7 @@ export async function revisarContrato(pool: Pool, contratoId: string, dados: Dad
              to_char(primeiro_vencimento::timestamp, 'YYYY-MM-DD') AS primeiro_vencimento
         FROM contratos WHERE id = $1 FOR UPDATE
     `, [id]);
-    if (!anterior) throw new Error('Contrato não encontrado');
+    if (!anterior) throw new ErroNaoEncontrado('Contrato não encontrado');
 
     const { rows: [pagamentos] } = await client.query<{ tem_pagamentos: boolean; total_pago: string }>(`
       SELECT count(*) > 0 AS tem_pagamentos,
@@ -109,7 +110,7 @@ export async function revisarContrato(pool: Pool, contratoId: string, dados: Dad
     `, [id]);
     const trocouDevedor = anterior.devedor_id !== entrada.devedorId;
     if (trocouDevedor && pagamentos.tem_pagamentos) {
-      throw new Error('Não é permitido trocar o devedor após um pagamento registrado');
+      throw new ErroConflito('Não é permitido trocar o devedor após um pagamento registrado');
     }
     const totalPago = inteiroSeguro(pagamentos.total_pago);
     if (Number.isSafeInteger(termos.totalCentavos) && termos.totalCentavos > 0 && termos.totalCentavos < totalPago) {
@@ -141,13 +142,14 @@ export async function revisarContrato(pool: Pool, contratoId: string, dados: Dad
         UPDATE codigos_acesso SET revogado_em = clock_timestamp()
          WHERE contrato_id = $1 AND revogado_em IS NULL
       `, [id]);
-      if (rowCount !== 1) throw new Error('Contrato sem código de acesso ativo');
+      if (rowCount !== null && rowCount > 1) throw new ErroConflito('Contrato com mais de um código de acesso ativo');
+      if (rowCount !== 1) throw new ErroConflito('Contrato sem código de acesso ativo');
       codigoAcesso = await gerarCodigo(client, id);
     } else {
       const { rows: [ativo] } = await client.query<{ codigo: string }>(`
-        SELECT codigo FROM codigos_acesso WHERE contrato_id = $1 AND revogado_em IS NULL
+        SELECT codigo FROM codigos_acesso WHERE contrato_id = $1 AND revogado_em IS NULL FOR UPDATE
       `, [id]);
-      if (!ativo) throw new Error('Contrato sem código de acesso ativo');
+      if (!ativo) throw new ErroConflito('Contrato sem código de acesso ativo');
       codigoAcesso = ativo.codigo;
     }
     return { ...entrada, id, codigoAcesso, projecao };

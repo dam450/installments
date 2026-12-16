@@ -1,0 +1,267 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #1c2430;
+  background: #f4f6f9;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+a {
+  color: #1c5fd6;
+}
+
+main {
+  width: min(1120px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+
+main.estreita {
+  width: min(420px, calc(100% - 2rem));
+  padding-top: 12vh;
+}
+
+.cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.cabecalho h1,
+.cabecalho h2 {
+  margin: 0;
+}
+
+.cabecalho-usuario {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.cartao {
+  background: #fff;
+  border: 1px solid #dde3eb;
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.25rem;
+}
+
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.indicador {
+  background: #f8fafc;
+  border: 1px solid #e4e9f0;
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+
+.indicador strong {
+  display: block;
+  font-size: 1.1rem;
+  margin-top: 0.25rem;
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.formulario-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+input,
+select {
+  font: inherit;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #c8d1dd;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.55rem 0.9rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+button.primaria {
+  background: #1c5fd6;
+  color: #fff;
+}
+
+button.secundaria {
+  background: #fff;
+  border-color: #c8d1dd;
+  color: #1c2430;
+}
+
+button.perigo {
+  background: #fff;
+  border-color: #d64545;
+  color: #b42323;
+}
+
+.mensagem {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 7px;
+  font-size: 0.9rem;
+}
+
+.mensagem.erro {
+  background: #fdecec;
+  color: #9f1f1f;
+}
+
+.mensagem.sucesso {
+  background: #e8f7ec;
+  color: #176b32;
+}
+
+.aviso {
+  background: #fff7e6;
+  border: 1px solid #f0d49a;
+  border-radius: 7px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.88rem;
+  margin: 0 0 0.75rem;
+}
+
+.tabela-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid #e4e9f0;
+  vertical-align: top;
+}
+
+th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #5d6a7a;
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #eef2f7;
+  color: #334155;
+}
+
+.etiqueta.quitado,
+.etiqueta.paga {
+  background: #e8f7ec;
+  color: #176b32;
+}
+
+.etiqueta.atrasada {
+  background: #fdecec;
+  color: #9f1f1f;
+}
+
+.etiqueta.parcial {
+  background: #fff7e6;
+  color: #8a5a00;
+}
+
+.etiqueta.estornado {
+  background: #f1eef8;
+  color: #5b3a99;
+}
+
+.codigo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.texto-secundario {
+  color: #5d6a7a;
+  font-size: 0.88rem;
+}
+
+.titulo-secao {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+nav.retorno {
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+:focus-visible {
+  outline: 3px solid #1c5fd6;
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
