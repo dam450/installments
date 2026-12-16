@@ -7,14 +7,25 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "test": "node --test src/domain/contratos/calculo.test.ts",
-    "test:db": "node --env-file-if-exists=.env --test src/server/contratos/servico.integration.ts src/server/contratos/pagamentos.integration.ts",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test src/domain/contratos/calculo.test.ts src/app/formato.test.ts",
+    "test:db": "node --env-file-if-exists=.env --test src/server/contratos/servico.integration.ts src/server/contratos/pagamentos.integration.ts src/server/auth.integration.ts src/server/painel/painel.integration.ts",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrar.ts"
   },
   "dependencies": {
-    "pg": "^8.23.1"
+    "better-auth": "^1.7.30",
+    "next": "^16.5.2",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
   }
 }

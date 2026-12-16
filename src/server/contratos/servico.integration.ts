@@ -50,15 +50,16 @@ test('aplica cada versão uma vez, mesmo com dois executores concorrentes', asyn
   const { pool, limpar } = await bancoIsolado(url);
   t.after(limpar);
   const aplicadas = await Promise.all([migrarBanco(pool), migrarBanco(pool)]);
-  assert.deepEqual(aplicadas.flat(), ['001_contratos']);
+  assert.deepEqual(aplicadas.flat(), ['001_contratos', '002_autenticacao']);
   assert.deepEqual(await migrarBanco(pool), []);
-  const versoes = await pool.query('SELECT versao FROM schema_migrations');
-  assert.deepEqual(versoes.rows, [{ versao: '001_contratos' }]);
+  const versoes = await pool.query('SELECT versao FROM schema_migrations ORDER BY versao');
+  assert.deepEqual(versoes.rows, [{ versao: '001_contratos' }, { versao: '002_autenticacao' }]);
   const tabelas = await pool.query(`
     SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename
   `);
   assert.deepEqual(tabelas.rows.map(r => r.tablename), [
-    'codigos_acesso', 'contratos', 'devedores', 'estornos', 'pagamentos', 'revisoes_contrato', 'schema_migrations',
+    'account', 'codigos_acesso', 'contratos', 'devedores', 'estornos', 'pagamentos',
+    'revisoes_contrato', 'schema_migrations', 'session', 'user', 'verification',
   ]);
 });
 
