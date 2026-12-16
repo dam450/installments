@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test src/domain/contratos/calculo.test.ts",
-    "test:db": "node --env-file-if-exists=.env --test src/server/contratos/servico.integration.ts",
+    "test:db": "node --env-file-if-exists=.env --test src/server/contratos/servico.integration.ts src/server/contratos/pagamentos.integration.ts",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrar.ts"
   },
   "dependencies": {
