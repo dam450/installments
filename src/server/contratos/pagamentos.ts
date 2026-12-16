@@ -169,10 +169,9 @@ export async function registrarPagamento(
       VALUES ($1, $2, $3, $4)
       RETURNING id, valor_centavos::text AS valor_centavos,
                 to_char(data_pagamento::timestamp, 'YYYY-MM-DD') AS data_pagamento,
-                chave_idempotencia
+                chave_idempotencia, false AS estornado
     `, [id, String(entrada.valorCentavos), entrada.dataPagamento, entrada.chaveIdempotencia]);
-    const gravado: PagamentoGravado = { ...inserido, estornado: false };
-    return pagamentoDe(id, gravado, projetarContrato(termos, totalPago + entrada.valorCentavos, dataReferencia));
+    return pagamentoDe(id, inserido, projetarContrato(termos, totalPago + entrada.valorCentavos, dataReferencia));
   });
 }
 
