@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { resolve } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import type { Pool } from 'pg';
+import { migrarBanco } from '../db/migracoes.ts';
+import { criarPool } from '../db/pool.ts';
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url?.trim()) throw new Error('Defina TEST_DATABASE_URL para rodar os testes de produção.');
+
+const raiz = fileURLToPath(new URL('../../..', import.meta.url));
+const buildId = resolve(raiz, '.next', 'BUILD_ID');
+const nextBin = resolve(raiz, 'node_modules', 'next', 'dist', 'bin', 'next');
+
+const admin = criarPool(url);
+const codigoAtivo = randomBytes(32).toString('base64url');
+const codigoRevogado = randomBytes(32).toString('base64url');
+const codigoInexistente = randomBytes(32).toString('base64url');
+const item = 'Bicicleta de teste de produção';
+const devedor = 'Devedora Oculta';
+
+let banco: Awaited<ReturnType<typeof bancoIsolado>>;
+let servidor: ChildProcess | null = null;
+let saidaServidor = '';
+let base = '';
+let porta = 0;
+
+async function bancoIsolado(connectionString: string) {
+  // O identificador é gerado internamente e contém apenas letras, dígitos e _.
+  const schema = `producao_cache_${randomUUID().replaceAll('-', '')}`;
+  const urlIsolada = new URL(connectionString);
+  urlIsolada.searchParams.set('options', `-c search_path=${schema} -c statement_timeout=15000`);
+  urlIsolada.searchParams.set('application_name', schema);
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const pool = criarPool(urlIsolada.href);
+  return {
+    schema,
+    urlIsolada: urlIsolada.href,
+    pool,
+    limpar: async () => {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+    },
+  };
+}
+
+function portaLivre(): Promise<number> {
+  return new Promise((resolvePorta, rejeitar) => {
+    const servidorNet = createServer();
+    servidorNet.once('error', rejeitar);
+    servidorNet.listen(0, '127.0.0.1', () => {
+      const endereco = servidorNet.address();
+      if (!endereco || typeof endereco === 'string') {
+        servidorNet.close();
+        rejeitar(new Error('Não foi possível reservar uma porta livre.'));
+        return;
+      }
+      const livre = endereco.port;
+      servidorNet.close(erro => (erro ? rejeitar(erro) : resolvePorta(livre)));
+    });
+  });
+}
+
+async function prepararDados(pool: Pool) {
+  const { rows: [devedorLinha] } = await pool.query<{ id: string }>(
+    'INSERT INTO devedores (nome) VALUES ($1) RETURNING id',
+    [devedor],
+  );
+  const { rows: [contratoLinha] } = await pool.query<{ id: string }>(`
+    INSERT INTO contratos (devedor_id, item, total_centavos, quantidade_parcelas, primeiro_vencimento)
+    VALUES ($1, $2, 9000, 3, DATE '2030-01-31')
+    RETURNING id
+  `, [devedorLinha.id, item]);
+  await pool.query(`
+    INSERT INTO codigos_acesso (codigo, contrato_id, revogado_em)
+    VALUES ($1, $2, NULL), ($3, $2, clock_timestamp())
+  `, [codigoAtivo, contratoLinha.id, codigoRevogado]);
+}
+
+async function iniciarServidor() {
+  porta = await portaLivre();
+  base = `http://127.0.0.1:${porta}`;
+  saidaServidor = '';
+  servidor = spawn(process.execPath, [nextBin, 'start', '-H', '127.0.0.1', '-p', String(porta)], {
+    cwd: raiz,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      DATABASE_URL: banco.urlIsolada,
+      BETTER_AUTH_SECRET: 'segredo-de-teste-de-producao-com-pelo-menos-32-caracteres',
+      BETTER_AUTH_URL: base,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const capturar = (pedaco: Buffer | string) => {
+    saidaServidor = `${saidaServidor}${pedaco}`.slice(-8000);
+  };
+  servidor.stdout?.on('data', capturar);
+  servidor.stderr?.on('data', capturar);
+
+  const inicio = Date.now();
+  while (Date.now() - inicio < 30_000) {
+    if (servidor.exitCode !== null) {
+      throw new Error(`O servidor de produção encerrou antes de responder.\n${saidaServidor}`);
+    }
+    try {
+      const resposta = await fetch(`${base}/login`, { redirect: 'manual' });
+      await resposta.body?.cancel();
+      if (resposta.status < 500) return;
+    } catch {
+      // O servidor ainda não abriu a porta; tenta novamente.
+    }
+    await new Promise(resolveEspera => setTimeout(resolveEspera, 200));
+  }
+  throw new Error(`O servidor de produção não respondeu em 30 segundos.\n${saidaServidor}`);
+}
+
+async function encerrarServidor() {
+  const atual = servidor;
+  if (!atual || atual.exitCode !== null) return;
+  const encerrou = new Promise<void>(resolveSaida => atual.once('exit', () => resolveSaida()));
+  atual.kill('SIGTERM');
+  const limite = setTimeout(() => {
+    if (atual.exitCode === null) atual.kill('SIGKILL');
+  }, 5000);
+  await encerrou;
+  clearTimeout(limite);
+}
+
+async function verificarCabecalhosDeCache(resposta: Response, contexto: string) {
+  assert.equal(
+    resposta.headers.get('cache-control'),
+    'no-store, no-cache, must-revalidate, private',
+    `${contexto}: Cache-Control`,
+  );
+  assert.equal(resposta.headers.get('pragma'), 'no-cache', `${contexto}: Pragma`);
+  assert.equal(resposta.headers.get('expires'), '0', `${contexto}: Expires`);
+  assert.equal(resposta.headers.get('x-content-type-options'), 'nosniff', `${contexto}: X-Content-Type-Options`);
+  assert.equal(resposta.headers.get('referrer-policy'), 'no-referrer', `${contexto}: Referrer-Policy`);
+}
+
+before(async () => {
+  if (!existsSync(buildId) || !existsSync(nextBin)) {
+    throw new Error('Execute `npm run build` antes de `npm run test:prod`.');
+  }
+  banco = await bancoIsolado(url);
+  await migrarBanco(banco.pool);
+  await prepararDados(banco.pool);
+  await iniciarServidor();
+});
+
+after(async () => {
+  try {
+    await encerrarServidor();
+  } finally {
+    try {
+      await banco?.limpar();
+    } finally {
+      await admin.end();
+    }
+  }
+});
+
+test('build de produção envia cabeçalhos de não-cache em 200 e 404 da consulta', async () => {
+  const ativa = await fetch(`${base}/consulta/${codigoAtivo}`);
+  const html = await ativa.text();
+  assert.equal(ativa.status, 200);
+  await verificarCabecalhosDeCache(ativa, 'código ativo');
+  assert.equal(html.includes(item), true, 'a página deve exibir o item do contrato');
+  assert.equal(html.includes(devedor), false, 'a página não deve expor o devedor');
+
+  const casos404 = [
+    ['código inexistente', codigoInexistente],
+    ['código revogado', codigoRevogado],
+    ['código malformado (tamanho)', `${codigoAtivo}x`],
+    ['código malformado (caracteres)', 'codigo-curto'],
+  ] as const;
+  for (const [rotulo, codigo] of casos404) {
+    const resposta = await fetch(`${base}/consulta/${codigo}`);
+    await resposta.body?.cancel();
+    assert.equal(resposta.status, 404, `${rotulo}: status`);
+    await verificarCabecalhosDeCache(resposta, rotulo);
+  }
+});

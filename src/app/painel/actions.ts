@@ -152,7 +152,7 @@ export async function registrarPagamentoAction(_anterior: EstadoAcao, formData: 
         || tratado.erro === 'Valor do pagamento deve ser um inteiro positivo em centavos'
         ? 'valor' as const
         : undefined;
-    return { ...tratado, ...(campo ? { campo } : {}), novaChaveIdempotencia: randomUUID() };
+    return { ...tratado, ...(campo ? { campo } : {}) };
   }
 }
 
