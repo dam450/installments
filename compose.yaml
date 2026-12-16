@@ -1,0 +1,38 @@
+name: installments
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: installments
+      POSTGRES_USER: installments_dev
+      POSTGRES_PASSWORD: installments_dev_local
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  db-test:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_DB: installments_test
+      POSTGRES_USER: installments_test
+      POSTGRES_PASSWORD: installments_test_local
+    ports:
+      - '127.0.0.1:55433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:
