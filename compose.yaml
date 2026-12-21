@@ -17,6 +17,20 @@ services:
       timeout: 3s
       retries: 15
 
+  pgadmin:
+    image: dpage/pgadmin4:9.20.0
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin_local}
+      PGADMIN_DISABLE_POSTFIX: "1"
+    ports:
+      - '127.0.0.1:55434:80'
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+
   db-test:
     image: postgres:17
     profiles: [test]
@@ -36,3 +50,4 @@ services:
 
 volumes:
   postgres-data:
+  pgadmin-data:
