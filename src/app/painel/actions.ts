@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { centavosDeTexto, formatarMoeda, inteiroDeTexto } from '../formato.ts';
+import { centavosDeTexto, formatarMoeda, inteiroDeTexto } from '@/utils/formato.ts';
 import type { EstadoAcao } from '../_componentes/estado-acao.ts';
 import {
   ErroNaoAutenticado,
