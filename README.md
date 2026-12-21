@@ -23,6 +23,14 @@ npm run db:migrate
 
 O serviço `db` escuta em `127.0.0.1:55432` e o volume nomeado `postgres-data` preserva os dados entre execuções. As credenciais em `.env.example` e `compose.yaml` são apenas para uso local; não as reutilize fora desse ambiente nem versione o `.env`.
 
+Para usar o pgAdmin local, suba também o serviço `pgadmin` (ele aguarda o `db` ficar saudável):
+
+```sh
+docker compose up -d --wait db pgadmin
+```
+
+Acesse `http://127.0.0.1:55434` com o login padrão `admin@example.com` / `admin_local`. Você pode sobrescrever esses valores com `PGADMIN_DEFAULT_EMAIL` e `PGADMIN_DEFAULT_PASSWORD` no ambiente do Compose; o pgAdmin rejeita e-mails em domínios reservados como `.test`, então use um endereço aceito pela validação dele. Ao cadastrar o servidor no pgAdmin, use host `db`, porta `5432`, banco `installments`, usuário `installments_dev` e senha `installments_dev_local`. O volume `pgadmin-data` preserva a configuração; `docker compose down --volumes` remove também esses dados. Use o pgAdmin apenas em desenvolvimento local e não o exponha fora de `127.0.0.1`.
+
 Depois de preencher `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_NOME`, `ADMIN_EMAIL` e `ADMIN_SENHA` no `.env`, provisione o administrador único:
 
 ```sh
