@@ -4,7 +4,7 @@ import {
   classeEstado,
   formatarDataCivil,
   formatarMoeda,
-} from '../../formato.ts';
+} from '@/utils/formato.ts';
 import { consultarContratoPorCodigo } from '../../../server/contratos/consulta.ts';
 import type { ConsultaPublicaContrato } from '../../../server/contratos/consulta.ts';
 import { ErroNaoEncontrado } from '../../../server/erros.ts';
@@ -127,7 +127,7 @@ export default async function ConsultaPage({ params }: { params: Promise<{ codig
                       {pagamento.estornado ? (
                         <span className="etiqueta estornado">Estornado</span>
                       ) : (
-                        <span className="etiqueta paga">Não estornado</span>
+                        <span className="etiqueta paga">Recebido</span>
                       )}
                     </td>
                   </tr>
