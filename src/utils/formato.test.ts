@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { centavosDeTexto, formatarMoeda, inteiroDeTexto, textoMoeda } from './formato.ts';
+import { centavosDeTexto, formatarMoeda, inteiroDeTexto, textoMoeda } from '@/utils/formato.ts';
 
 test('converte valores em reais para centavos inteiros sem ponto flutuante', () => {
   assert.equal(centavosDeTexto('100'), 10000);
