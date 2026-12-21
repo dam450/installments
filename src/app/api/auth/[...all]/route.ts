@@ -1,5 +1,5 @@
 import { toNextJsHandler } from 'better-auth/next-js';
-import { obterAuth } from '../../../../server/runtime.ts';
+import { obterAuth } from '@/server/runtime.ts';
 
 export const dynamic = 'force-dynamic';
 
