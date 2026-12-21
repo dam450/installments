@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { FormularioAcao } from '../_componentes/formulario-acao.tsx';
-import { classeEstado, formatarDataCivil, formatarMoeda } from '../formato.ts';
+import { classeEstado, formatarDataCivil, formatarMoeda } from '@/utils/formato.ts';
 import { listarDevedoresPainel, listarPainel } from '../../server/painel/consultas.ts';
 import { dataCivilSaoPaulo, obterPool } from '../../server/runtime.ts';
 import { criarContratoAction, criarDevedorAction } from './actions.ts';

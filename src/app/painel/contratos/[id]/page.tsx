@@ -9,7 +9,7 @@ import {
   formatarDataHora,
   formatarMoeda,
   textoMoeda,
-} from '../../../formato.ts';
+} from '@/utils/formato.ts';
 import { listarDevedoresPainel, obterDetalheContrato } from '../../../../server/painel/consultas.ts';
 import { ErroNaoEncontrado } from '../../../../server/erros.ts';
 import { dataCivilSaoPaulo, obterPool } from '../../../../server/runtime.ts';
@@ -186,7 +186,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
                           ) : null}
                         </>
                       ) : (
-                        <span className="etiqueta paga">Não estornado</span>
+                        <span className="etiqueta paga">Recebido</span>
                       )}
                     </td>
                     <td>
