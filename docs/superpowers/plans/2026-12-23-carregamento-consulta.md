@@ -16,7 +16,7 @@
 - A consulta pública retorna somente item, resumo, totais, cronograma e histórico de pagamentos; nunca devedor, contatos, anotações internas ou outros contratos.
 - Não usar cache para `/consulta/`: `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `Expires: 0`; `dynamic = 'force-dynamic'`.
 - Não registrar códigos de consulta em logs.
-- Sem API de negócio separada, sem JavaScript de cliente obrigatório, sem alterar o módulo de cálculo nem as regras financeiras.
+- Sem API de negócio separada e sem JavaScript de aplicação adicional; o streaming do Next.js usa scripts inline para substituir o esqueleto (clientes sem JavaScript permanecem no esqueleto com orientação para ativar o JavaScript). Sem alterar o módulo de cálculo nem as regras financeiras.
 - Node `>= 26.0.0`, Next `^16.5.2`, `pg` `^8.23.1` conforme `package.json`.
 
 ## Review Focus

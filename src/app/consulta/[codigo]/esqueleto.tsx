@@ -1,7 +1,10 @@
 export function EsqueletoConsulta() {
   return (
-    <div role="status" aria-live="polite" aria-busy="true">
+    <div role="status" aria-live="polite">
       <p className="sr-only">Carregando consulta de contrato…</p>
+      <noscript>
+        <p className="texto-secundario">Ative o JavaScript para visualizar a consulta.</p>
+      </noscript>
       <section className="cartao" aria-hidden="true">
         <div className="esqueleto-cabecalho">
           <div className="esqueleto-linhas">

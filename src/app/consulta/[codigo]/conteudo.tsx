@@ -16,7 +16,12 @@ export async function ConteudoConsulta({ codigo }: { codigo: string }) {
     consulta = await consultarContratoPorCodigo(obterPool(), codigo, hoje);
   } catch (erro) {
     if (erro instanceof ErroNaoEncontrado) notFound();
-    throw erro;
+    return (
+      <section className="cartao" role="alert">
+        <h2 className="titulo-secao">Não foi possível carregar a consulta</h2>
+        <p className="texto-secundario">Tente novamente em instantes.</p>
+      </section>
+    );
   }
 
   const { item, resumo, cronograma, pagamentos } = consulta;

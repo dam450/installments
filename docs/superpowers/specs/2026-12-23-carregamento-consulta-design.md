@@ -10,7 +10,7 @@ Hoje `/consulta/[codigo]` só envia HTML depois de consultar o PostgreSQL. Quand
 - Manter `404` HTTP real para códigos malformados, validados localmente sem banco.
 - Exibir a tela de "Conteúdo não encontrado" para código bem formado porém inexistente ou revogado, sem conteúdo do contrato e com `noindex`.
 - Preservar os cabeçalhos de não-cache e a segurança da resposta em streaming.
-- Não adicionar JavaScript de cliente, API separada nem cache.
+- Não adicionar JavaScript de aplicação, API separada nem cache. O streaming do Next.js usa seus scripts inline para substituir o esqueleto; clientes sem JavaScript permanecem no esqueleto com uma orientação para ativar o JavaScript.
 
 ## Não-objetivos
 

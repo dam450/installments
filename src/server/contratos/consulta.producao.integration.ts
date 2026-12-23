@@ -141,8 +141,15 @@ async function verificarCabecalhosDeCache(resposta: Response, contexto: string) 
   );
   assert.equal(resposta.headers.get('pragma'), 'no-cache', `${contexto}: Pragma`);
   assert.equal(resposta.headers.get('expires'), '0', `${contexto}: Expires`);
+  assert.equal(resposta.headers.get('x-accel-buffering'), 'no', `${contexto}: X-Accel-Buffering`);
   assert.equal(resposta.headers.get('x-content-type-options'), 'nosniff', `${contexto}: X-Content-Type-Options`);
+  assert.equal(resposta.headers.get('x-frame-options'), 'DENY', `${contexto}: X-Frame-Options`);
   assert.equal(resposta.headers.get('referrer-policy'), 'no-referrer', `${contexto}: Referrer-Policy`);
+  assert.equal(
+    resposta.headers.get('permissions-policy'),
+    'camera=(), microphone=(), geolocation=()',
+    `${contexto}: Permissions-Policy`,
+  );
 }
 
 function comLimite<T>(promessa: Promise<T>, ms: number, mensagem: string): Promise<T> {
@@ -182,7 +189,6 @@ test('código ativo retorna 200 com conteúdo, sem devedor e com cabeçalhos de 
   const html = await ativa.text();
   assert.equal(ativa.status, 200);
   await verificarCabecalhosDeCache(ativa, 'código ativo');
-  assert.equal(ativa.headers.get('x-accel-buffering'), 'no');
   assert.equal(html.includes(item), true, 'a página deve exibir o item do contrato');
   assert.equal(html.includes(devedor), false, 'a página não deve expor o devedor');
 });
@@ -210,6 +216,8 @@ test('códigos bem formados inexistentes ou revogados exibem não encontrado sem
     const html = await resposta.text();
     assert.equal(resposta.status, 200, `${rotulo}: status`);
     await verificarCabecalhosDeCache(resposta, rotulo);
+    assert.equal(html.includes('NEXT_HTTP_ERROR_FALLBACK;404'), true, `${rotulo}: sinal de não encontrado em streaming`);
+    assert.equal(html.includes('<meta name="robots" content="noindex"/>'), true, `${rotulo}: noindex em streaming`);
     assert.equal(html.includes('Conteúdo não encontrado'), true, `${rotulo}: tela de não encontrado`);
     assert.equal(html.includes(item), false, `${rotulo}: não deve expor o item`);
     assert.equal(html.includes(devedor), false, `${rotulo}: não deve expor o devedor`);
@@ -251,14 +259,17 @@ test('consulta exibe carregamento imediato antes do banco responder', async () =
     const htmlInicial = decodificador.decode(primeiro.value, { stream: true });
     assert.equal(htmlInicial.includes('Carregando consulta de contrato'), true, 'deve exibir o texto de carregamento');
     assert.equal(htmlInicial.includes('role="status"'), true, 'deve anunciar o carregamento como status');
-    assert.equal(htmlInicial.includes('aria-busy="true"'), true, 'deve marcar o esqueleto como ocupado');
+    assert.equal(htmlInicial.includes('aria-live="polite"'), true, 'deve usar região viva educada');
+    assert.equal(htmlInicial.includes('aria-busy="true"'), false, 'o status não deve ficar ocupado sem transição');
+    assert.equal(htmlInicial.includes('aria-hidden="true"'), true, 'blocos visuais do esqueleto não devem ser anunciados');
+    assert.equal(htmlInicial.includes('<noscript>'), true, 'clientes sem JavaScript devem receber orientação');
 
     await cliente.query('ROLLBACK');
     emTransacao = false;
 
     let html = htmlInicial;
     while (true) {
-      const proximo = await leitor.read();
+      const proximo = await comLimite(leitor.read(), 3000, 'O restante do streaming demorou demais.');
       if (proximo.done) break;
       html += decodificador.decode(proximo.value, { stream: true });
     }
@@ -268,5 +279,21 @@ test('consulta exibe carregamento imediato antes do banco responder', async () =
   } finally {
     if (emTransacao) await cliente.query('ROLLBACK').catch(() => undefined);
     cliente.release();
+  }
+});
+
+test('falha do banco em streaming exibe erro neutro sem dados nem código', async () => {
+  await banco.pool.query('ALTER TABLE contratos RENAME TO contratos_indisponiveis');
+  try {
+    const resposta = await fetch(`${base}/consulta/${codigoAtivo}`);
+    const html = await resposta.text();
+    assert.equal(resposta.status, 200);
+    await verificarCabecalhosDeCache(resposta, 'falha do banco em streaming');
+    assert.equal(html.includes('Não foi possível carregar a consulta'), true, 'deve exibir mensagem neutra');
+    assert.equal(html.includes(item), false, 'não deve expor o item');
+    assert.equal(html.includes(devedor), false, 'não deve expor o devedor');
+    assert.equal(saidaServidor.includes(codigoAtivo), false, 'o código não deve aparecer nos logs do servidor');
+  } finally {
+    await banco.pool.query('ALTER TABLE contratos_indisponiveis RENAME TO contratos');
   }
 });
