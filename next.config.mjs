@@ -9,6 +9,7 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, private' },
           { key: 'Pragma', value: 'no-cache' },
           { key: 'Expires', value: '0' },
+          { key: 'X-Accel-Buffering', value: 'no' },
         ],
       },
       {

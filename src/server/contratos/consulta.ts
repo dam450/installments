@@ -27,6 +27,10 @@ export type ConsultaPublicaContrato = {
 
 const CODIGO_VALIDO = /^[A-Za-z0-9_-]{43}$/;
 
+export function codigoDeConsultaBemFormado(codigo: string): boolean {
+  return typeof codigo === 'string' && CODIGO_VALIDO.test(codigo);
+}
+
 function inteiroSeguro(valor: string): number {
   const inteiro = BigInt(valor);
   if (inteiro < 0n || inteiro > BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -53,7 +57,7 @@ export async function consultarContratoPorCodigo(
   dataReferencia: string,
 ): Promise<ConsultaPublicaContrato> {
   lerDataCivil(dataReferencia, 'Data de referência');
-  if (typeof codigo !== 'string' || !CODIGO_VALIDO.test(codigo)) {
+  if (!codigoDeConsultaBemFormado(codigo)) {
     throw new ErroNaoEncontrado('Contrato não encontrado');
   }
 
