@@ -24,6 +24,46 @@ const codigoRevogado = randomBytes(32).toString('base64url');
 const codigoInexistente = randomBytes(32).toString('base64url');
 const item = 'Bicicleta de teste de produção';
 const devedor = 'Devedora Oculta';
+const origemConfigurada = 'https://consulta.exemplo.test';
+
+function atributoMeta(html: string, nome: string): string | null {
+  const tags = html.match(/<meta\b[^>]*>/g) ?? [];
+  for (const tag of tags) {
+    const ident = tag.match(/\b(?:property|name)="([^"]+)"/);
+    if (ident?.[1] !== nome) continue;
+    return tag.match(/\bcontent="([^"]*)"/)?.[1] ?? null;
+  }
+  return null;
+}
+
+function verificarMetadataOpenGraph(html: string, contexto: string) {
+  const head = html.match(/<head>([\s\S]*?)<\/head>/i)?.[1] ?? '';
+  assert.ok(head.length > 0, `${contexto}: deve ter <head>`);
+  const titulo = 'Consulta de contrato — Controle de empréstimos';
+  const descricao = 'Consulta pública e somente leitura de contrato de empréstimo.';
+  assert.equal(head.includes(`<title>${titulo}</title>`), true, `${contexto}: title`);
+  assert.equal(atributoMeta(head, 'robots'), 'noindex, nofollow', `${contexto}: robots`);
+  assert.equal(atributoMeta(head, 'og:type'), 'website', `${contexto}: og:type`);
+  assert.equal(atributoMeta(head, 'og:locale'), 'pt_BR', `${contexto}: og:locale`);
+  assert.equal(atributoMeta(head, 'og:site_name'), 'Controle de empréstimos', `${contexto}: og:site_name`);
+  assert.equal(atributoMeta(head, 'og:title'), titulo, `${contexto}: og:title`);
+  assert.equal(atributoMeta(head, 'og:description'), descricao, `${contexto}: og:description`);
+  assert.equal(atributoMeta(head, 'og:url'), null, `${contexto}: og:url não deve ser publicado`);
+  assert.equal(atributoMeta(head, 'og:image'), `${origemConfigurada}/og/consulta.png`, `${contexto}: og:image`);
+  assert.equal(atributoMeta(head, 'og:image:type'), 'image/png', `${contexto}: og:image:type`);
+  assert.equal(atributoMeta(head, 'og:image:width'), '1200', `${contexto}: og:image:width`);
+  assert.equal(atributoMeta(head, 'og:image:height'), '630', `${contexto}: og:image:height`);
+  assert.equal(atributoMeta(head, 'og:image:alt'), titulo, `${contexto}: og:image:alt`);
+  assert.equal(atributoMeta(head, 'twitter:card'), 'summary_large_image', `${contexto}: twitter:card`);
+  assert.equal(atributoMeta(head, 'twitter:title'), titulo, `${contexto}: twitter:title`);
+  assert.equal(atributoMeta(head, 'twitter:description'), descricao, `${contexto}: twitter:description`);
+  assert.equal(atributoMeta(head, 'twitter:image'), `${origemConfigurada}/og/consulta.png`, `${contexto}: twitter:image`);
+  assert.equal(head.includes(item), false, `${contexto}: metadata não deve expor o item`);
+  assert.equal(head.includes(devedor), false, `${contexto}: metadata não deve expor o devedor`);
+  assert.equal(head.includes(codigoAtivo), false, `${contexto}: metadata não deve expor o código`);
+  assert.equal(head.includes(codigoRevogado), false, `${contexto}: metadata não deve expor o código`);
+  assert.equal(head.includes(codigoInexistente), false, `${contexto}: metadata não deve expor o código`);
+}
 
 let banco: Awaited<ReturnType<typeof bancoIsolado>>;
 let servidor: ChildProcess | null = null;
@@ -94,7 +134,7 @@ async function iniciarServidor() {
       NODE_ENV: 'production',
       DATABASE_URL: banco.urlIsolada,
       BETTER_AUTH_SECRET: 'segredo-de-teste-de-producao-com-pelo-menos-32-caracteres',
-      BETTER_AUTH_URL: base,
+      BETTER_AUTH_URL: origemConfigurada,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -189,8 +229,19 @@ test('código ativo retorna 200 com conteúdo, sem devedor e com cabeçalhos de 
   const html = await ativa.text();
   assert.equal(ativa.status, 200);
   await verificarCabecalhosDeCache(ativa, 'código ativo');
+  verificarMetadataOpenGraph(html, 'código ativo');
   assert.equal(html.includes(item), true, 'a página deve exibir o item do contrato');
   assert.equal(html.includes(devedor), false, 'a página não deve expor o devedor');
+});
+
+test('imagem Open Graph genérica é pública, estática e 1200x630', async () => {
+  const resposta = await fetch(`${base}/og/consulta.png`);
+  assert.equal(resposta.status, 200);
+  assert.equal(resposta.headers.get('content-type'), 'image/png');
+  const bytes = Buffer.from(await resposta.arrayBuffer());
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'deve ser um PNG');
+  assert.equal(bytes.readUInt32BE(16), 1200, 'largura da imagem');
+  assert.equal(bytes.readUInt32BE(20), 630, 'altura da imagem');
 });
 
 test('códigos malformados retornam 404 com cabeçalhos de não-cache', async () => {
@@ -200,9 +251,11 @@ test('códigos malformados retornam 404 com cabeçalhos de não-cache', async ()
   ] as const;
   for (const [rotulo, codigo] of casos) {
     const resposta = await fetch(`${base}/consulta/${codigo}`);
-    await resposta.body?.cancel();
+    const html = await resposta.text();
     assert.equal(resposta.status, 404, `${rotulo}: status`);
     await verificarCabecalhosDeCache(resposta, rotulo);
+    assert.equal(html.includes(item), false, `${rotulo}: não deve expor o item`);
+    assert.equal(html.includes(devedor), false, `${rotulo}: não deve expor o devedor`);
   }
 });
 
@@ -216,6 +269,7 @@ test('códigos bem formados inexistentes ou revogados exibem não encontrado sem
     const html = await resposta.text();
     assert.equal(resposta.status, 200, `${rotulo}: status`);
     await verificarCabecalhosDeCache(resposta, rotulo);
+    verificarMetadataOpenGraph(html, rotulo);
     assert.equal(html.includes('NEXT_HTTP_ERROR_FALLBACK;404'), true, `${rotulo}: sinal de não encontrado em streaming`);
     assert.equal(html.includes('<meta name="robots" content="noindex"/>'), true, `${rotulo}: noindex em streaming`);
     assert.equal(html.includes('Conteúdo não encontrado'), true, `${rotulo}: tela de não encontrado`);
@@ -263,6 +317,7 @@ test('consulta exibe carregamento imediato antes do banco responder', async () =
     assert.equal(htmlInicial.includes('aria-busy="true"'), false, 'o status não deve ficar ocupado sem transição');
     assert.equal(htmlInicial.includes('aria-hidden="true"'), true, 'blocos visuais do esqueleto não devem ser anunciados');
     assert.equal(htmlInicial.includes('<noscript>'), true, 'clientes sem JavaScript devem receber orientação');
+    verificarMetadataOpenGraph(htmlInicial, 'código ativo em streaming');
 
     await cliente.query('ROLLBACK');
     emTransacao = false;
@@ -289,6 +344,7 @@ test('falha do banco em streaming exibe erro neutro sem dados nem código', asyn
     const html = await resposta.text();
     assert.equal(resposta.status, 200);
     await verificarCabecalhosDeCache(resposta, 'falha do banco em streaming');
+    verificarMetadataOpenGraph(html, 'falha do banco em streaming');
     assert.equal(html.includes('Não foi possível carregar a consulta'), true, 'deve exibir mensagem neutra');
     assert.equal(html.includes(item), false, 'não deve expor o item');
     assert.equal(html.includes(devedor), false, 'não deve expor o devedor');
