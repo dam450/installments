@@ -63,14 +63,14 @@ docker compose --profile test up -d --wait db-test
 TEST_DATABASE_URL=postgresql://installments_test:installments_test_local@127.0.0.1:55433/installments_test npm run test:db
 ```
 
-Para testar os cabeçalhos de cache no build de produção (respostas `200` e `404` de `/consulta/[codigo]`), com o `db-test` ativo e o build concluído:
+Para testar os cabeçalhos de cache, o streaming do carregamento e os status no build de produção (`200` para código ativo ou bem formado inexistente/revogado; `404` para código malformado) em `/consulta/[codigo]`, com o `db-test` ativo e o build concluído:
 
 ```sh
 npm run build
 TEST_DATABASE_URL=postgresql://installments_test:installments_test_local@127.0.0.1:55433/installments_test npm run test:prod
 ```
 
-`npm test` executa somente os testes unitários, sem banco. `db-test` usa PostgreSQL 17 separado, com outro banco, usuário e porta (`127.0.0.1:55433`); os dados do serviço de testes ficam em `tmpfs` e são descartados ao parar o contêiner. `npm run test:db` e `npm run test:prod` exigem `TEST_DATABASE_URL`. As suítes criam e removem apenas schemas temporários com nomes únicos. `test:prod` sobe o servidor Next.js de produção em uma porta livre, aponta-o para esse schema temporário e verifica os cabeçalhos de não-cache em código ativo, inexistente, revogado e malformado, sem tocar no banco de desenvolvimento. O usuário de teste precisa de permissão para criar schemas em um banco dedicado a testes; não aponte a variável para um banco de desenvolvimento compartilhado nem para produção.
+`npm test` executa somente os testes unitários, sem banco. `db-test` usa PostgreSQL 17 separado, com outro banco, usuário e porta (`127.0.0.1:55433`); os dados do serviço de testes ficam em `tmpfs` e são descartados ao parar o contêiner. `npm run test:db` e `npm run test:prod` exigem `TEST_DATABASE_URL`. As suítes criam e removem apenas schemas temporários com nomes únicos. `test:prod` sobe o servidor Next.js de produção em uma porta livre, aponta-o para esse schema temporário e verifica os cabeçalhos de não-cache em código ativo, inexistente, revogado e malformado, o envio imediato do esqueleto antes do banco responder (com a tabela bloqueada), a tela de não encontrado em streaming para inexistente/revogado e o `404` local para malformado, sem tocar no banco de desenvolvimento. O usuário de teste precisa de permissão para criar schemas em um banco dedicado a testes; não aponte a variável para um banco de desenvolvimento compartilhado nem para produção.
 
 Para parar somente o banco de testes ou encerrar os dois serviços:
 
@@ -97,11 +97,11 @@ Defina `DATABASE_URL`, `BETTER_AUTH_SECRET` e `BETTER_AUTH_URL` no ambiente do p
 
 Publique a aplicação atrás de um proxy reverso com TLS (por exemplo, Nginx, Caddy ou um balanceador gerenciado) e redirecione todo o tráfego HTTP para HTTPS. Configure `BETTER_AUTH_URL` com a URL pública `https://`; os cookies de sessão devem permanecer `Secure` e `HttpOnly`. Não exponha a porta do servidor Node diretamente à internet e não registre cabeçalhos `Cookie` em logs.
 
-A aplicação já envia `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` e `Permissions-Policy` em todas as rotas. As respostas de `/consulta/...` recebem `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache` e `Expires: 0`, além de serem renderizadas dinamicamente sem cache. Mantenha essa configuração no proxy (não habilite cache de borda para `/consulta/`).
+A aplicação já envia `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` e `Permissions-Policy` em todas as rotas. As respostas de `/consulta/...` recebem `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `Expires: 0` e `X-Accel-Buffering: no`, além de serem renderizadas dinamicamente sem cache. Mantenha essa configuração no proxy (não habilite cache de borda para `/consulta/` nem bufferize o streaming).
 
 ### Consulta pública e logs
 
-O endereço `/consulta/[codigo]` usa um código opaco e imprevisível por contrato, resolvido exclusivamente pelo código no servidor. A resposta contém apenas item, resumo, totais, cronograma e histórico de pagamentos daquele contrato, sem dados do devedor, revisões internas, chaves de idempotência ou outros contratos. Código inexistente ou revogado retorna `404`; regenerar o link ou trocar o devedor antes do primeiro pagamento invalida o código anterior imediatamente.
+O endereço `/consulta/[codigo]` usa um código opaco e imprevisível por contrato, resolvido exclusivamente pelo código no servidor. A resposta contém apenas item, resumo, totais, cronograma e histórico de pagamentos daquele contrato, sem dados do devedor, revisões internas, chaves de idempotência ou outros contratos. A página exibe um esqueleto de carregamento imediato antes de acessar o banco. Código malformado retorna `404` sem consultar o banco; código bem formado inexistente ou revogado exibe a tela de não encontrado em streaming, com `noindex` e sem dados do contrato (HTTP `200`). Regenerar o link ou trocar o devedor antes do primeiro pagamento invalida o código anterior imediatamente.
 
 **Não registre códigos de consulta em logs.** Configure o proxy reverso e qualquer coletor de logs ou erros para não gravar o caminho completo de `/consulta/` (por exemplo, use um caminho fixo como `/consulta/[redigido]` no log de acesso ou desative o log de acesso apenas nessa rota). Evite também registrar a URL completa em relatórios de erro, métricas ou ferramentas de terceiros.
 
