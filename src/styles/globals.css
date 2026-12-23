@@ -264,6 +264,77 @@ nav.retorno {
   font-size: 0.9rem;
 }
 
+.esqueleto {
+  display: block;
+  background: linear-gradient(90deg, #e7ecf3 25%, #f3f6fa 37%, #e7ecf3 63%);
+  background-size: 400% 100%;
+  border-radius: 6px;
+  animation: esqueleto-brilho 1.4s ease infinite;
+}
+
+.esqueleto-titulo {
+  width: 45%;
+  height: 1.25rem;
+}
+
+.esqueleto-titulo-secao {
+  width: 35%;
+  height: 1.05rem;
+  margin-bottom: 0.75rem;
+}
+
+.esqueleto-texto {
+  width: 70%;
+  height: 0.85rem;
+}
+
+.esqueleto-valor {
+  width: 60%;
+  height: 1.15rem;
+  margin-top: 0.35rem;
+}
+
+.esqueleto-etiqueta {
+  width: 5rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.esqueleto-linha {
+  width: 100%;
+  height: 0.9rem;
+}
+
+.esqueleto-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.esqueleto-linhas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+@keyframes esqueleto-brilho {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto {
+    animation: none;
+  }
+}
+
 :focus-visible {
   outline: 3px solid #1c5fd6;
   outline-offset: 2px;

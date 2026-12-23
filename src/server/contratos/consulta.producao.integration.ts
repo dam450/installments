@@ -145,6 +145,16 @@ async function verificarCabecalhosDeCache(resposta: Response, contexto: string) 
   assert.equal(resposta.headers.get('referrer-policy'), 'no-referrer', `${contexto}: Referrer-Policy`);
 }
 
+function comLimite<T>(promessa: Promise<T>, ms: number, mensagem: string): Promise<T> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<never>((_, rejeitar) => {
+    temporizador = setTimeout(() => rejeitar(new Error(mensagem)), ms);
+  });
+  return Promise.race([promessa, limite]).finally(() => {
+    if (temporizador) clearTimeout(temporizador);
+  });
+}
+
 before(async () => {
   if (!existsSync(buildId) || !existsSync(nextBin)) {
     throw new Error('Execute `npm run build` antes de `npm run test:prod`.');
@@ -167,24 +177,96 @@ after(async () => {
   }
 });
 
-test('build de produção envia cabeçalhos de não-cache em 200 e 404 da consulta', async () => {
+test('código ativo retorna 200 com conteúdo, sem devedor e com cabeçalhos de não-cache', async () => {
   const ativa = await fetch(`${base}/consulta/${codigoAtivo}`);
   const html = await ativa.text();
   assert.equal(ativa.status, 200);
   await verificarCabecalhosDeCache(ativa, 'código ativo');
+  assert.equal(ativa.headers.get('x-accel-buffering'), 'no');
   assert.equal(html.includes(item), true, 'a página deve exibir o item do contrato');
   assert.equal(html.includes(devedor), false, 'a página não deve expor o devedor');
+});
 
-  const casos404 = [
-    ['código inexistente', codigoInexistente],
-    ['código revogado', codigoRevogado],
+test('códigos malformados retornam 404 com cabeçalhos de não-cache', async () => {
+  const casos = [
     ['código malformado (tamanho)', `${codigoAtivo}x`],
     ['código malformado (caracteres)', 'codigo-curto'],
   ] as const;
-  for (const [rotulo, codigo] of casos404) {
+  for (const [rotulo, codigo] of casos) {
     const resposta = await fetch(`${base}/consulta/${codigo}`);
     await resposta.body?.cancel();
     assert.equal(resposta.status, 404, `${rotulo}: status`);
     await verificarCabecalhosDeCache(resposta, rotulo);
+  }
+});
+
+test('códigos bem formados inexistentes ou revogados exibem não encontrado sem dados', async () => {
+  const casos = [
+    ['código inexistente', codigoInexistente],
+    ['código revogado', codigoRevogado],
+  ] as const;
+  for (const [rotulo, codigo] of casos) {
+    const resposta = await fetch(`${base}/consulta/${codigo}`);
+    const html = await resposta.text();
+    assert.equal(resposta.status, 200, `${rotulo}: status`);
+    await verificarCabecalhosDeCache(resposta, rotulo);
+    assert.equal(html.includes('Conteúdo não encontrado'), true, `${rotulo}: tela de não encontrado`);
+    assert.equal(html.includes(item), false, `${rotulo}: não deve expor o item`);
+    assert.equal(html.includes(devedor), false, `${rotulo}: não deve expor o devedor`);
+  }
+});
+
+test('consulta exibe carregamento imediato antes do banco responder', async () => {
+  const cliente = await banco.pool.connect();
+  let emTransacao = false;
+  try {
+    await cliente.query('BEGIN');
+    emTransacao = true;
+    await cliente.query('LOCK TABLE contratos IN ACCESS EXCLUSIVE MODE');
+
+    const malformada = await comLimite(
+      fetch(`${base}/consulta/codigo-curto`),
+      3000,
+      'O 404 de código malformado não deve depender do banco.',
+    );
+    await malformada.body?.cancel();
+    assert.equal(malformada.status, 404);
+
+    const resposta = await comLimite(
+      fetch(`${base}/consulta/${codigoAtivo}`),
+      3000,
+      'A resposta em streaming deve começar antes do banco responder.',
+    );
+    assert.equal(resposta.status, 200);
+    await verificarCabecalhosDeCache(resposta, 'código ativo em streaming');
+    const leitor = resposta.body?.getReader();
+    assert.ok(leitor, 'a resposta deve ter corpo em streaming');
+    const decodificador = new TextDecoder();
+    const primeiro = await comLimite(
+      leitor.read(),
+      3000,
+      'O HTML de carregamento deve chegar antes do banco responder.',
+    );
+    assert.equal(primeiro.done, false);
+    const htmlInicial = decodificador.decode(primeiro.value, { stream: true });
+    assert.equal(htmlInicial.includes('Carregando consulta de contrato'), true, 'deve exibir o texto de carregamento');
+    assert.equal(htmlInicial.includes('role="status"'), true, 'deve anunciar o carregamento como status');
+    assert.equal(htmlInicial.includes('aria-busy="true"'), true, 'deve marcar o esqueleto como ocupado');
+
+    await cliente.query('ROLLBACK');
+    emTransacao = false;
+
+    let html = htmlInicial;
+    while (true) {
+      const proximo = await leitor.read();
+      if (proximo.done) break;
+      html += decodificador.decode(proximo.value, { stream: true });
+    }
+    html += decodificador.decode();
+    assert.equal(html.includes(item), true, 'após liberar o banco deve exibir o item');
+    assert.equal(html.includes(devedor), false, 'não deve expor o devedor');
+  } finally {
+    if (emTransacao) await cliente.query('ROLLBACK').catch(() => undefined);
+    cliente.release();
   }
 });
