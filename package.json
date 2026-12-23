@@ -10,7 +10,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test src/domain/contratos/calculo.test.ts src/utils/formato.test.ts",
+    "test": "node --test src/domain/contratos/calculo.test.ts src/utils/formato.test.ts src/utils/origem-publica.test.ts",
     "test:db": "node --env-file-if-exists=.env --test src/server/contratos/servico.integration.ts src/server/contratos/pagamentos.integration.ts src/server/auth.integration.ts src/server/painel/painel.integration.ts src/server/contratos/consulta.integration.ts",
     "test:prod": "node --env-file-if-exists=.env --test src/server/contratos/consulta.producao.integration.ts",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrar.ts"
